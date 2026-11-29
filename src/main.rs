@@ -56,7 +56,6 @@ async fn chat(
         hist.clone()
     };
 
-    // Ограничиваем историю последними 30 сообщениями, чтобы не перегружать контекст
     if contents.len() > 30 {
         contents = contents.split_off(contents.len() - 30);
     }
@@ -109,7 +108,7 @@ async fn main() {
     axum::serve(listener, app).await.unwrap();
 }
 
-const HTML_UI: &str = r#"<!DOCTYPE html>
+const HTML_UI: &str = r##"<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
@@ -188,4 +187,4 @@ const HTML_UI: &str = r#"<!DOCTYPE html>
   input.addEventListener('keydown', e => { if (e.key === 'Enter') sendMsg(); });
 </script>
 </body>
-</html>"#;
+</html>"##;
