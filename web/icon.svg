@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="120" fill="#000000"/>
+  <defs>
+    <linearGradient id="g-ring" x1="96" y1="96" x2="416" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#bae6fd" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="g-core" x1="176" y1="140" x2="340" y2="372" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="65%" stop-color="#e0f2fe"/>
+      <stop offset="100%" stop-color="#7dd3fc"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="176" stroke="url(#g-ring)" stroke-width="14" stroke-linecap="round" stroke-dasharray="840 180" transform="rotate(-35 256 256)"/>
+  <path d="M126 386L386 126" stroke="#ffffff" stroke-opacity="0.18" stroke-width="10" stroke-linecap="round"/>
+  <path d="M256 122C264 198 314 248 390 256C314 264 264 314 256 390C248 314 198 264 122 256C198 248 248 198 256 122Z" fill="url(#g-core)"/>
+  <circle cx="256" cy="256" r="22" fill="#000000"/>
+  <circle cx="256" cy="256" r="8" fill="#7dd3fc"/>
+</svg>
