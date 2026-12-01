@@ -6,12 +6,12 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo "fn main() {}" > src/main.rs \
     && cargo build --release --locked \
-    && rm -rf src target/release/deps/gemeni_bot* target/release/gemeni-bot*
+    && rm -rf src target/release/.fingerprint/gemeni-bot* target/release/deps/gemeni_bot* target/release/gemeni-bot*
 
-# Копіюємо вихідний код Rust та вбудований PWA інтерфейс
+# Копіюємо вихідний код Rust та вбудований PWA інтерфейс і гарантовано перезбираємо бінарник
 COPY src ./src
 COPY web ./web
-RUN cargo build --release --locked
+RUN touch src/main.rs && cargo build --release --locked && ls -lh target/release/gemeni-bot
 
 # ---------- runtime ----------
 FROM debian:bookworm-slim
