@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="124" fill="#000000"/>
+  <defs>
+    <radialGradient id="gem-glow" cx="50%" cy="42%" r="54%">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.38"/>
+      <stop offset="55%" stop-color="#a855f7" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gem-shell" x1="120" y1="96" x2="392" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#e879f9"/>
+    </linearGradient>
+    <linearGradient id="gem-visor" x1="168" y1="220" x2="344" y2="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#09090f"/>
+      <stop offset="100%" stop-color="#11111c"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="210" fill="url(#gem-glow)"/>
+  <ellipse cx="256" cy="264" rx="194" ry="72" transform="rotate(-24 256 264)" stroke="url(#gem-shell)" stroke-opacity="0.45" stroke-width="6"/>
+  <circle cx="256" cy="260" r="132" fill="#07070c" stroke="url(#gem-shell)" stroke-width="10"/>
+  <path d="M256 96L271 130L305 145L271 160L256 194L241 160L207 145L241 130L256 96Z" fill="url(#gem-shell)"/>
+  <rect x="172" y="220" width="168" height="76" rx="38" fill="url(#gem-visor)" stroke="#ffffff" stroke-opacity="0.16" stroke-width="3"/>
+  <circle cx="220" cy="258" r="16" fill="#e0f2fe"/>
+  <circle cx="292" cy="258" r="16" fill="#e0f2fe"/>
+  <circle cx="224" cy="253" r="5" fill="#38bdf8"/>
+  <circle cx="296" cy="253" r="5" fill="#c084fc"/>
+</svg>

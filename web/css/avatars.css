@@ -1,0 +1,69 @@
+/* ==========================================================================
+   Gemini / Antigravity Living Bot Figurines with Animated Eyes
+   ========================================================================== */
+
+.gem-bot-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.gem-bot-avatar svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Blinking eyes every few seconds */
+.gem-bot-eyes {
+  transform-origin: center;
+  animation: botBlink 5.2s infinite;
+}
+
+/* Thinking state: rapid subtle scan + glowing orbital ring */
+.gem-bot-avatar.is-working .gem-bot-orbit {
+  animation: spinSlow 2.6s linear infinite;
+  transform-origin: 50% 50%;
+}
+
+.gem-bot-avatar.is-working .gem-bot-eyes {
+  animation: botScan 1.4s ease-in-out infinite;
+}
+
+.gem-bot-avatar.is-working::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(96, 165, 250, 0.55);
+  animation: pulseHalo 1.5s ease-out infinite;
+  pointer-events: none;
+}
+
+/* Overlapping avatar stack for group chats */
+.avatar-stack {
+  display: inline-flex;
+  align-items: center;
+}
+.avatar-stack .gem-bot-avatar + .gem-bot-avatar {
+  margin-left: -10px;
+  filter: drop-shadow(-2px 0 0 #000000);
+}
+
+@keyframes botBlink {
+  0%, 46%, 50%, 96%, 100% { transform: scaleY(1); }
+  48%, 98% { transform: scaleY(0.1); }
+}
+
+@keyframes botScan {
+  0%, 100% { transform: translateX(-2px); }
+  50% { transform: translateX(2px); }
+}
+
+@keyframes pulseHalo {
+  0% { transform: scale(0.92); opacity: 0.9; }
+  100% { transform: scale(1.22); opacity: 0; }
+}

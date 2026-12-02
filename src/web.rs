@@ -1,77 +1,71 @@
+//! Serves embedded PWA assets generated at compile time by `build.rs`.
+
 use axum::{
-    http::{header, StatusCode},
+    body::Body,
+    extract::Path,
+    http::{header, HeaderMap, Response, StatusCode},
     response::IntoResponse,
 };
 
-const INDEX_HTML: &str = include_str!("../web/index.html");
-const STYLES_CSS: &str = include_str!("../web/styles.css");
-const APP_JS: &str = include_str!("../web/app.js");
-const MANIFEST_JSON: &str = include_str!("../web/manifest.json");
-const SW_JS: &str = include_str!("../web/sw.js");
-const ICON_SVG: &str = include_str!("../web/icon.svg");
+include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
-pub async fn index() -> impl IntoResponse {
-    (
-        StatusCode::OK,
-        [
-            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
-            (header::CACHE_CONTROL, "no-cache"),
-        ],
-        INDEX_HTML,
-    )
+pub fn build_id() -> &'static str {
+    BUILD_ID
 }
 
-pub async fn styles() -> impl IntoResponse {
-    (
-        StatusCode::OK,
-        [
-            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
-            (header::CACHE_CONTROL, "public, max-age=300"),
-        ],
-        STYLES_CSS,
-    )
+pub async fn index_handler(headers: HeaderMap) -> Response<Body> {
+    serve_asset("/index.html", &headers)
 }
 
-pub async fn app_js() -> impl IntoResponse {
-    (
-        StatusCode::OK,
-        [
-            (header::CONTENT_TYPE, "application/javascript; charset=utf-8"),
-            (header::CACHE_CONTROL, "public, max-age=300"),
-        ],
-        APP_JS,
-    )
+pub async fn sw_handler(headers: HeaderMap) -> Response<Body> {
+    serve_asset("/sw.js", &headers)
 }
 
-pub async fn manifest() -> impl IntoResponse {
-    (
-        StatusCode::OK,
-        [
-            (header::CONTENT_TYPE, "application/manifest+json; charset=utf-8"),
-            (header::CACHE_CONTROL, "public, max-age=3600"),
-        ],
-        MANIFEST_JSON,
-    )
+pub async fn manifest_handler(headers: HeaderMap) -> Response<Body> {
+    serve_asset("/manifest.json", &headers)
 }
 
-pub async fn service_worker() -> impl IntoResponse {
-    (
-        StatusCode::OK,
-        [
-            (header::CONTENT_TYPE, "application/javascript; charset=utf-8"),
-            (header::CACHE_CONTROL, "no-cache"),
-        ],
-        SW_JS,
-    )
+pub async fn asset_handler(Path(rest): Path<String>, headers: HeaderMap) -> Response<Body> {
+    let url = format!("/{}", rest.trim_start_matches('/'));
+    serve_asset(&url, &headers)
 }
 
-pub async fn icon() -> impl IntoResponse {
-    (
-        StatusCode::OK,
-        [
-            (header::CONTENT_TYPE, "image/svg+xml"),
-            (header::CACHE_CONTROL, "public, max-age=86400"),
-        ],
-        ICON_SVG,
-    )
+fn serve_asset(url: &str, req_headers: &HeaderMap) -> Response<Body> {
+    let Some((_, bytes, mime)) = ASSETS.iter().find(|(u, _, _)| *u == url) else {
+        return (StatusCode::NOT_FOUND, "Not found").into_response();
+    };
+
+    let etag = format!("\"{}\"", BUILD_ID);
+    let is_no_cache = url == "/index.html" || url == "/sw.js";
+
+    if !is_no_cache {
+        if let Some(inm) = req_headers
+            .get(header::IF_NONE_MATCH)
+            .and_then(|v| v.to_str().ok())
+        {
+            if inm == etag {
+                return Response::builder()
+                    .status(StatusCode::NOT_MODIFIED)
+                    .header(header::ETAG, etag)
+                    .body(Body::empty())
+                    .unwrap();
+            }
+        }
+    }
+
+    let cache_ctrl = if is_no_cache {
+        "no-cache, must-revalidate"
+    } else if url.starts_with("/fonts/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "public, max-age=3600, must-revalidate"
+    };
+
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, *mime)
+        .header(header::CACHE_CONTROL, cache_ctrl)
+        .header(header::ETAG, etag)
+        .body(Body::from(*bytes))
+        .unwrap()
 }

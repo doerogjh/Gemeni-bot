@@ -2,222 +2,239 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Attachment {
-    pub name: String,
-    pub mime_type: String,
-    /// Base64-encoded binary content (without data:...;base64, prefix)
-    pub data: String,
-    #[serde(default)]
-    pub size: usize,
+pub type Ts = DateTime<Utc>;
+
+pub fn now() -> Ts {
+    Utc::now()
+}
+
+pub fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Usage {
+    pub prompt: i64,
+    pub output: i64,
+    pub thoughts: i64,
+}
+
+impl Usage {
+    pub fn add(&mut self, other: &Usage) {
+        self.prompt += other.prompt;
+        self.output += other.output;
+        self.thoughts += other.thoughts;
+    }
+
+    pub fn total(&self) -> i64 {
+        self.prompt + self.output + self.thoughts
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct SkillTrace {
+pub struct Agent {
+    pub id: String,
+    pub name: String,
+    pub handle: String,
+    pub role: String,
+    pub instructions: String,
+    pub avatar: Value,
+    pub mode: String,
+    pub model: Option<String>,
+    pub temperature: f32,
+    pub tools: Vec<String>,
+    pub suggestions: Vec<String>,
+    pub position: i64,
+    pub created_at: Ts,
+    pub updated_at: Ts,
+}
+
+/// Payload for creating / updating an agent from the UI.
+#[derive(Clone, Debug, Deserialize)]
+pub struct AgentInput {
+    pub name: String,
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub instructions: String,
+    #[serde(default)]
+    pub avatar: Value,
+    #[serde(default = "default_mode")]
+    pub mode: String,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default = "default_temperature")]
+    pub temperature: f32,
+    #[serde(default)]
+    pub tools: Vec<String>,
+    #[serde(default)]
+    pub suggestions: Vec<String>,
+}
+
+fn default_mode() -> String {
+    "fast".into()
+}
+
+fn default_temperature() -> f32 {
+    0.7
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Chat {
+    pub id: String,
+    /// "direct" | "group"
+    pub kind: String,
+    pub title: String,
+    /// "all" — all members answer in parallel, "lead" — only the first member answers and delegates
+    pub reply_mode: String,
+    pub agent_ids: Vec<String>,
+    pub created_at: Ts,
+    pub updated_at: Ts,
+    pub preview: String,
+    pub message_count: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ToolTrace {
+    pub call_id: String,
     pub name: String,
     pub args: Value,
-    pub summary: String,
     pub ok: bool,
+    pub summary: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MediaRef {
+    pub id: String,
+    pub name: String,
+    pub mime: String,
+    pub size: i64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Message {
     pub id: String,
-    /// "user" or "model"
+    #[serde(default)]
+    pub seq: i64,
+    pub chat_id: String,
+    /// "user" | "agent" | "task" | "system"
     pub role: String,
+    pub agent_id: Option<String>,
     pub text: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thoughts: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub attachments: Vec<Attachment>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub skills: Vec<SkillTrace>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Vec<ToolTrace>,
+    pub attachments: Vec<MediaRef>,
+    pub meta: Value,
     pub model: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub duration_ms: Option<u64>,
-    pub created_at: DateTime<Utc>,
+    /// "done" | "cancelled" | "error"
+    pub status: String,
+    pub usage: Usage,
+    pub duration_ms: i64,
+    pub created_at: Ts,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct ChatSession {
-    pub id: String,
-    pub title: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub messages: Vec<Message>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct SessionSummary {
-    pub id: String,
-    pub title: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub message_count: usize,
-    pub preview: String,
-}
-
-impl From<&ChatSession> for SessionSummary {
-    fn from(s: &ChatSession) -> Self {
-        let preview = s
-            .messages
-            .last()
-            .map(|m| truncate_chars(&m.text, 80))
-            .unwrap_or_default();
+impl Message {
+    pub fn new(chat_id: &str, role: &str, agent_id: Option<String>, text: String) -> Self {
         Self {
-            id: s.id.clone(),
-            title: s.title.clone(),
-            created_at: s.created_at,
-            updated_at: s.updated_at,
-            message_count: s.messages.len(),
-            preview,
+            id: new_id(),
+            seq: 0,
+            chat_id: chat_id.to_string(),
+            role: role.to_string(),
+            agent_id,
+            text,
+            thoughts: None,
+            tools: Vec::new(),
+            attachments: Vec::new(),
+            meta: Value::Object(Default::default()),
+            model: None,
+            status: "done".into(),
+            usage: Usage::default(),
+            duration_ms: 0,
+            created_at: now(),
         }
     }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct AgentSettings {
-    pub system_prompt: String,
-    pub default_mode: String,
-    pub custom_model: Option<String>,
-    pub temperature: f32,
-    pub skills_enabled: bool,
-}
-
-impl AgentSettings {
-    pub fn default_with_prompt(prompt: String) -> Self {
-        Self {
-            system_prompt: prompt,
-            default_mode: "flash".to_string(),
-            custom_model: None,
-            temperature: 0.7,
-            skills_enabled: true,
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct ResolvedMode {
+pub struct Task {
     pub id: String,
-    pub model: String,
-    pub fallback_models: Vec<String>,
-    pub thinking_level: Option<String>,
-    pub include_thoughts: bool,
+    pub agent_id: String,
+    pub chat_id: Option<String>,
+    pub title: String,
+    pub prompt: String,
+    /// "once" | "interval" | "cron"
+    pub kind: String,
+    /// once: RFC3339 datetime; interval: seconds; cron: 5-field expression
+    pub expr: String,
+    pub enabled: bool,
+    pub next_run: Option<Ts>,
+    pub last_run: Option<Ts>,
+    pub last_status: Option<String>,
+    pub last_error: Option<String>,
+    pub run_count: i64,
+    pub created_at: Ts,
+    pub updated_at: Ts,
 }
 
-impl ResolvedMode {
-    pub fn resolve(mode: Option<&str>, settings: &AgentSettings, env_default_model: &str) -> Self {
-        let mode_id = mode
-            .map(|m| m.trim().to_lowercase())
-            .filter(|m| !m.is_empty())
-            .unwrap_or_else(|| settings.default_mode.clone());
-
-        match mode_id.as_str() {
-            "think" => Self {
-                id: "think".to_string(),
-                model: "gemini-3-flash-preview".to_string(),
-                fallback_models: vec![
-                    "gemini-flash-latest".to_string(),
-                    "gemini-flash-lite-latest".to_string(),
-                ],
-                thinking_level: Some("HIGH".to_string()),
-                include_thoughts: true,
-            },
-            "pro" => Self {
-                id: "pro".to_string(),
-                model: "gemini-pro-latest".to_string(),
-                fallback_models: vec![
-                    "gemini-3-flash-preview".to_string(),
-                    "gemini-flash-lite-latest".to_string(),
-                ],
-                thinking_level: Some("HIGH".to_string()),
-                include_thoughts: true,
-            },
-            "lite" => Self {
-                id: "lite".to_string(),
-                model: "gemini-flash-lite-latest".to_string(),
-                fallback_models: vec!["gemini-3-flash-preview".to_string()],
-                thinking_level: None,
-                include_thoughts: false,
-            },
-            "custom" => {
-                let m = settings
-                    .custom_model
-                    .clone()
-                    .filter(|s| !s.trim().is_empty())
-                    .unwrap_or_else(|| env_default_model.to_string());
-                Self {
-                    id: "custom".to_string(),
-                    model: m,
-                    fallback_models: Vec::new(),
-                    thinking_level: None,
-                    include_thoughts: false,
-                }
-            }
-            _ => Self {
-                id: "flash".to_string(),
-                model: env_default_model.to_string(),
-                fallback_models: vec![
-                    "gemini-flash-latest".to_string(),
-                    "gemini-flash-lite-latest".to_string(),
-                ],
-                thinking_level: Some("LOW".to_string()),
-                include_thoughts: false,
-            },
-        }
-    }
+#[derive(Clone, Debug, Deserialize)]
+pub struct TaskInput {
+    pub agent_id: String,
+    #[serde(default)]
+    pub chat_id: Option<String>,
+    pub title: String,
+    pub prompt: String,
+    pub kind: String,
+    pub expr: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
 }
 
-/// SSE events pushed from backend to frontend during generation
-#[derive(Clone, Debug, Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum StreamEvent {
-    Session {
-        session_id: String,
-        title: String,
-    },
-    Thought {
-        text: String,
-    },
-    Delta {
-        text: String,
-    },
-    SkillStart {
-        name: String,
-        args: Value,
-    },
-    SkillResult {
-        name: String,
-        summary: String,
-        ok: bool,
-    },
-    Done {
-        session_id: String,
-        message_id: String,
-        model: String,
-        duration_ms: u64,
-    },
-    Error {
-        message: String,
-    },
+fn default_true() -> bool {
+    true
 }
 
-pub fn truncate_chars(s: &str, max_chars: usize) -> String {
-    let clean: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut chars = clean.chars();
-    let collected: String = chars.by_ref().take(max_chars).collect();
-    if chars.next().is_some() {
-        format!("{}…", collected.trim_end())
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MemoryFact {
+    pub id: String,
+    pub fact: String,
+    pub source: String,
+    pub created_at: Ts,
+}
+
+/// Truncates to `max` characters (not bytes) with an ellipsis, collapsing whitespace.
+pub fn snippet(s: &str, max: usize) -> String {
+    let clean = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut it = clean.chars();
+    let head: String = it.by_ref().take(max).collect();
+    if it.next().is_some() {
+        format!("{}…", head.trim_end())
     } else {
-        collected
+        head
     }
 }
 
-pub fn auto_title_from_text(text: &str) -> String {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return "Новий діалог".to_string();
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snippet_is_char_safe() {
+        assert_eq!(snippet("Привіт   світ", 20), "Привіт світ");
+        assert_eq!(snippet("абвгдеж", 3), "абв…");
     }
-    truncate_chars(trimmed, 44)
+
+    #[test]
+    fn usage_adds_up() {
+        let mut a = Usage {
+            prompt: 1,
+            output: 2,
+            thoughts: 3,
+        };
+        a.add(&Usage {
+            prompt: 10,
+            output: 20,
+            thoughts: 30,
+        });
+        assert_eq!(a.total(), 66);
+    }
 }

@@ -1,13 +1,16 @@
 [package]
 name = "gemeni-bot"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2021"
-description = "Автономный ИИ-агент 24/7: Rust (axum) + Gemini API + встроенный PWA"
+description = "Автономна команда ІІ-агентів 24/7: Rust-ядро, планувальник, пісочниця, Gemini API та PWA-інтерфейс"
 license = "MIT"
+repository = "https://github.com/doerogjh/Gemeni-bot"
+build = "build.rs"
 
 [dependencies]
-axum = { version = "0.7", features = ["macros"] }
-tokio = { version = "1", features = ["full"] }
+axum = "0.7"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "process", "fs", "io-util"] }
+tokio-util = "0.7"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -16,8 +19,19 @@ async-stream = "0.3"
 async-trait = "0.1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-uuid = { version = "1", features = ["v4", "serde"] }
+uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+rusqlite = { version = "0.32", features = ["bundled"] }
+tower-http = { version = "0.6", features = ["compression-gzip", "compression-br"] }
+base64 = "0.22"
+sha2 = "0.10"
+subtle = "2"
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
 
 [profile.release]
 opt-level = 3

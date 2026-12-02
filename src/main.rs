@@ -1,23 +1,28 @@
+mod agent_runner;
 mod config;
+mod cron;
+mod db;
+mod events;
 mod gemini;
 mod models;
 mod routes;
-mod skills;
+mod sandbox;
+mod security;
 mod storage;
+mod tasks;
+mod tools;
 mod web;
 
-use axum::{
-    extract::DefaultBodyLimit,
-    routing::{get, post},
-    Router,
-};
-use chrono::Utc;
-use config::Config;
-use routes::AppState;
-use skills::SkillRegistry;
-use std::sync::Arc;
+use agent_runner::Orchestrator;
+use axum::extract::DefaultBodyLimit;
+use config::{prepare_data_dir, Config, StorageMode};
+use events::EventHub;
+use routes::{build_router, AppState};
+use std::{net::SocketAddr, sync::Arc};
 use storage::Storage;
-use tracing::info;
+use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
+use tracing::{error, info, warn};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[tokio::main]
@@ -30,73 +35,68 @@ async fn main() {
         .with(tracing_subscriber::fmt::layer().compact())
         .init();
 
-    let config = Arc::new(Config::from_env());
-    let storage = Arc::new(Storage::init(
-        config.data_dir.clone(),
-        config.default_system_prompt.clone(),
-    ));
-    let skills = Arc::new(SkillRegistry::with_defaults());
-    let http = gemini::build_http_client();
+    let cfg = Config::from_env();
+    if let Err(e) = prepare_data_dir(&cfg) {
+        error!("Критична помилка DATA_DIR: {}", e);
+        std::process::exit(1);
+    }
 
-    let state = AppState {
-        config: config.clone(),
-        storage,
-        skills,
-        http,
-        started_at: Utc::now(),
+    if cfg.storage_mode == StorageMode::Ephemeral {
+        warn!(
+            "УВАГА: Сервер запущено на Railway без підключеного Volume до {:?}. Підключи Volume у налаштуваннях сервісу!",
+            cfg.data_dir
+        );
+    }
+
+    let cfg = Arc::new(cfg);
+    let storage = match Storage::open(&cfg).await {
+        Ok(s) => s,
+        Err(e) => {
+            error!("Не вдалося ініціалізувати SQLite базу: {}", e);
+            std::process::exit(1);
+        }
     };
 
-    let app = Router::new()
-        // Built-in PWA static assets
-        .route("/", get(web::index))
-        .route("/styles.css", get(web::styles))
-        .route("/app.js", get(web::app_js))
-        .route("/manifest.json", get(web::manifest))
-        .route("/sw.js", get(web::service_worker))
-        .route("/icon.svg", get(web::icon))
-        // Health & API v1
-        .route("/health", get(routes::health))
-        .route("/api/bootstrap", get(routes::bootstrap))
-        .route("/api/sessions", get(routes::list_sessions).post(routes::create_session))
-        .route("/api/sessions/clear", post(routes::clear_all_sessions))
-        .route(
-            "/api/sessions/:id",
-            get(routes::get_session)
-                .patch(routes::rename_session)
-                .delete(routes::delete_session),
-        )
-        .route(
-            "/api/settings",
-            get(routes::get_settings).put(routes::update_settings),
-        )
-        .route("/api/skills", get(routes::list_skills))
-        .route("/api/chat/stream", post(routes::chat_stream))
-        // Legacy compatibility
-        .route("/chat", post(routes::legacy_chat))
-        .route("/clear", post(routes::clear_all_sessions))
-        .layer(DefaultBodyLimit::max(24 * 1024 * 1024)) // up to 24MB for multimodal image/file uploads
-        .with_state(state);
+    let hub = EventHub::new();
+    let scheduler_notify = Arc::new(Notify::new());
+    let orch = Orchestrator {
+        config: cfg.clone(),
+        storage: storage.clone(),
+        http: gemini::build_http_client(),
+        hub: hub.clone(),
+        scheduler_notify,
+    };
 
-    let addr = format!("0.0.0.0:{}", config.port);
-    let listener = tokio::net::TcpListener::bind(&addr)
+    let shutdown_token = CancellationToken::new();
+    tasks::spawn_scheduler(orch.clone(), shutdown_token.clone());
+
+    let state = AppState::new(cfg.clone(), storage, orch, hub);
+    let app = build_router(state).layer(DefaultBodyLimit::max(24 * 1024 * 1024));
+
+    let addr = SocketAddr::from(([0, 0, 0, 0], cfg.port));
+    let listener = tokio::net::TcpListener::bind(addr)
         .await
-        .expect("Failed to bind TCP listener");
+        .expect("не вдалося відкрити TCP-порт");
 
     info!(
-        "Gemeni-bot v{} запущено на http://{} (model={}, api_key={})",
+        "Gemeni-bot v{} (build {}) запущено на http://{} | модель={} | сховище={:?}",
         env!("CARGO_PKG_VERSION"),
+        web::build_id(),
         addr,
-        config.default_model,
-        if config.has_api_key() { "OK" } else { "MISSING" }
+        cfg.model_fast,
+        cfg.storage_mode
     );
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .expect("Server error");
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal(shutdown_token))
+    .await
+    .expect("помилка HTTP-сервера");
 }
 
-async fn shutdown_signal() {
+async fn shutdown_signal(token: CancellationToken) {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
     };
@@ -117,5 +117,6 @@ async fn shutdown_signal() {
         _ = ctrl_c => {},
         _ = terminate => {},
     }
-    info!("Отримано сигнал зупинки — коректно завершую роботу...");
+    info!("Отримано сигнал завершення — зупиняю планувальник і сервер...");
+    token.cancel();
 }

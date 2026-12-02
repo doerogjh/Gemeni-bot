@@ -2,16 +2,20 @@
 FROM rust:1-bookworm AS builder
 WORKDIR /app
 
-# Кешуємо компіляцію залежностей окремим шаром
-COPY Cargo.toml Cargo.lock ./
-RUN mkdir src && echo "fn main() {}" > src/main.rs \
+# Кешуємо компіляцію залежностей окремим шаром.
+# build.rs читає web/ на етапі компіляції, тому для кеш-шару створюємо заглушки.
+COPY Cargo.toml Cargo.lock build.rs ./
+RUN mkdir -p src web \
+    && echo "fn main() {}" > src/main.rs \
+    && echo "<!doctype html><html></html>" > web/index.html \
     && cargo build --release --locked \
-    && rm -rf src target/release/.fingerprint/gemeni-bot* target/release/deps/gemeni_bot* target/release/gemeni-bot*
+    && rm -rf src web \
+    && rm -rf target/release/.fingerprint/gemeni-bot* target/release/deps/gemeni_bot* target/release/gemeni-bot*
 
-# Копіюємо вихідний код Rust та вбудований PWA інтерфейс і гарантовано перезбираємо бінарник
+# Реальні джерела та PWA: build.rs вбудує web/ у бінарник і перерахує BUILD_ID
 COPY src ./src
 COPY web ./web
-RUN touch src/main.rs && cargo build --release --locked && ls -lh target/release/gemeni-bot
+RUN touch src/main.rs build.rs && cargo build --release --locked && ls -lh target/release/gemeni-bot
 
 # ---------- runtime ----------
 FROM debian:bookworm-slim
