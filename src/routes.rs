@@ -131,6 +131,12 @@ pub fn build_router(state: AppState) -> Router {
         .route("/", get(web::index_handler))
         .route("/sw.js", get(web::sw_handler))
         .route("/manifest.json", get(web::manifest_handler))
+        // Legacy v1 shell paths: у клиентов в кэше остался старый index.html,
+        // который ссылается на /app.js и /styles.css. Отдаём одноразовый шим,
+        // который чистит кэши, снимает старый Service Worker и перезагружает PWA.
+        .route("/app.js", get(legacy_v1_app_js))
+        .route("/styles.css", get(legacy_v1_styles))
+        .route("/icon.svg", get(legacy_v1_icon))
         .route("/css/*path", get(fetch_css))
         .route("/js/*path", get(fetch_js))
         .route("/fonts/*path", get(fetch_fonts))
@@ -192,6 +198,55 @@ async fn fetch_fonts(Path(p): Path<String>, h: HeaderMap) -> Response {
 }
 async fn fetch_icons(Path(p): Path<String>, h: HeaderMap) -> Response {
     web::asset_handler(Path(format!("icons/{}", p)), h).await
+}
+
+// ------------------------------------------------------------------ legacy v1 shell
+
+const V1_MIGRATION_JS: &str = r#"(function () {
+  var FLAG = 'gemeni-v2-migrated';
+  try {
+    if (sessionStorage.getItem(FLAG)) { location.replace('/'); return; }
+    sessionStorage.setItem(FLAG, '1');
+  } catch (e) {}
+  var go = function () { location.replace('/'); };
+  var jobs = [];
+  try { if (window.caches) jobs.push(caches.keys().then(function (keys) {
+    return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+  })); } catch (e) {}
+  try { if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+    return Promise.all(rs.map(function (r) { return r.unregister(); }));
+  })); } catch (e) {}
+  if (!jobs.length) { go(); return; }
+  Promise.all(jobs).then(go).catch(go);
+})();
+"#;
+
+async fn legacy_v1_app_js() -> Response {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/javascript; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store, max-age=0"),
+        ],
+        V1_MIGRATION_JS,
+    )
+        .into_response()
+}
+
+async fn legacy_v1_styles() -> Response {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store, max-age=0"),
+        ],
+        "",
+    )
+        .into_response()
+}
+
+async fn legacy_v1_icon() -> Response {
+    (StatusCode::TEMPORARY_REDIRECT, [(header::LOCATION, "/icons/logo.svg")]).into_response()
 }
 
 // ------------------------------------------------------------------ health & auth

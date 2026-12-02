@@ -1638,6 +1638,18 @@ function wire() {
   });
 
   setupVoice();
+  setupSwUpdate();
+}
+
+// Новый Service Worker получает контроль над страницей — перезагружаемся один раз,
+// чтобы клиент сразу переехал на свежий бандл (без «застрявших» старых вкладок).
+function setupSwUpdate() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (window.__gemeniReloaded) return;
+    window.__gemeniReloaded = true;
+    location.reload();
+  });
 }
 
 function openGroupEditor() {
